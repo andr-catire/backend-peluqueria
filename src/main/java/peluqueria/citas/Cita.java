@@ -14,6 +14,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -22,10 +23,16 @@ import jakarta.validation.constraints.NotNull;
 /**
  * Reserva de un cliente dentro de la agenda de un estilista. La fecha y el estilista salen de la
  * agenda (cita.getAgenda().getFecha() y .getEstilista()); aquí solo se guarda el tramo horario.
- * La base de datos impide que dos citas no canceladas de la misma agenda se solapen.
+ * El solapamiento se valida en CitaService: la restricción de exclusión en base de datos queda
+ * pendiente para cuando se reintroduzca Flyway.
  */
 @Entity
-@Table(name = "citas")
+@Table(
+        name = "citas",
+        indexes = {
+                @Index(name = "ix_citas_agenda", columnList = "agenda_id"),
+                @Index(name = "ix_citas_cliente", columnList = "cliente_id")
+        })
 public class Cita {
 
     @Id

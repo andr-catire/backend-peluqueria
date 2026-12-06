@@ -12,6 +12,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
@@ -27,7 +28,8 @@ import jakarta.validation.constraints.NotNull;
 @Table(
         name = "agendas",
         uniqueConstraints = @UniqueConstraint(
-                name = "ux_agendas_estilista_fecha", columnNames = {"estilista_id", "fecha"}))
+                name = "ux_agendas_estilista_fecha", columnNames = {"estilista_id", "fecha"}),
+        indexes = @Index(name = "ix_agendas_fecha", columnList = "fecha"))
 public class Agenda {
 
     @Id
