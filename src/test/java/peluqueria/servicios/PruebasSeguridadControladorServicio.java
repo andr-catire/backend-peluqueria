@@ -1,9 +1,13 @@
 package peluqueria.servicios;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -95,5 +99,54 @@ class PruebasSeguridadControladorServicio {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.nombre").value("Corte"));
+    }
+
+    @Test
+    void sinSesionNoPuedeModificarNiEliminar() throws Exception {
+        mockMvc.perform(put("/api/servicios/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(CUERPO_VALIDO))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+
+        mockMvc.perform(delete("/api/servicios/1"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    @WithMockUser(roles = "CLIENTE")
+    void unClienteNoPuedeModificarNiEliminar() throws Exception {
+        mockMvc.perform(put("/api/servicios/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(CUERPO_VALIDO))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("FORBIDDEN"));
+
+        mockMvc.perform(delete("/api/servicios/1"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("FORBIDDEN"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void elAdminModificaUnServicio() throws Exception {
+        when(gestorServicios.actualizar(eq(1L), any(), anyBoolean())).thenReturn(
+                new ServicioRespuesta(1L, "Corte premium", new BigDecimal("30.00"), 60, null, null));
+
+        mockMvc.perform(put("/api/servicios/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(CUERPO_VALIDO))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value("Corte premium"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void elAdminEliminaUnServicio() throws Exception {
+        mockMvc.perform(delete("/api/servicios/1"))
+                .andExpect(status().isNoContent());
+
+        org.mockito.Mockito.verify(gestorServicios).eliminar(1L);
     }
 }

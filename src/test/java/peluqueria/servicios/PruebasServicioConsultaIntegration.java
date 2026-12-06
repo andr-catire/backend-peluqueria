@@ -1,8 +1,12 @@
 package peluqueria.servicios;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -186,5 +190,55 @@ class PruebasServicioConsultaIntegration {
         estilista.setActivo(activo);
         estilista.setServicios(new HashSet<>(Set.of(servicios)));
         return repositorioEstilista.save(estilista);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void modificaUnServicioExistente() throws Exception {
+        String cuerpo = """
+                {"nombre":"Corte premium","precio":30.00,"duracionMinutos":60,"descripcion":"Con lavado"}
+                """;
+
+        mockMvc.perform(put("/api/servicios/{id}", corte.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value("Corte premium"))
+                .andExpect(jsonPath("$.precio").value(30.00))
+                .andExpect(jsonPath("$.duracionMinutos").value(60));
+
+        Servicio actualizado = repositorioServicio.findById(corte.getId()).orElseThrow();
+        assertEquals("Corte premium", actualizado.getNombre());
+        assertEquals(0, new BigDecimal("30.00").compareTo(actualizado.getCosto()));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void modificarUnServicioInexistenteResponde404() throws Exception {
+        mockMvc.perform(put("/api/servicios/{id}", 999999)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nombre":"Otro","precio":10.00,"duracionMinutos":30}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("NOT_FOUND"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void eliminaDefinitivamenteUnServicio() throws Exception {
+        mockMvc.perform(delete("/api/servicios/{id}", corte.getId()))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/servicios/{id}", corte.getId()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void eliminarUnServicioInexistenteResponde404() throws Exception {
+        mockMvc.perform(delete("/api/servicios/{id}", 999999))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("NOT_FOUND"));
     }
 }
