@@ -163,4 +163,136 @@ class PruebasGestorServicios {
         verify(gestorImagenes).guardar(9L, imagen);
         assertEquals("/api/servicios/9/imagen", respuesta.imagenUrl());
     }
+
+    private static Servicio servicioExistente(Long id, String nombre, boolean conImagen) {
+        Servicio existente = new Servicio();
+        existente.setId(id);
+        existente.setNombre(nombre);
+        existente.setDescripcion("Vieja");
+        existente.setCosto(new BigDecimal("10.00"));
+        existente.setDuracionMinutos(30);
+        existente.setActivo(true);
+        existente.setTieneImagen(conImagen);
+        return existente;
+    }
+
+    @Test
+    void modificaLosDatosYConservaLaImagenSiNoSeEnviaNada() throws Exception {
+        Servicio existente = servicioExistente(7L, "Corte", true);
+        when(repositorio.findById(7L)).thenReturn(Optional.of(existente));
+        when(repositorio.findByNombreIgnoreCase("Corte premium")).thenReturn(Optional.empty());
+        when(repositorio.save(any(Servicio.class))).thenAnswer(invocacion -> invocacion.getArgument(0));
+
+        ServicioRespuesta respuesta = servicio.actualizar(
+                7L, solicitud("  Corte premium  ", "30.00", "60"), null, false);
+
+        assertEquals("Corte premium", existente.getNombre());
+        assertEquals(0, new BigDecimal("30.00").compareTo(existente.getCosto()));
+        assertEquals(60, existente.getDuracionMinutos());
+        assertTrue(existente.isTieneImagen());
+        assertEquals("Corte premium", respuesta.nombre());
+        verify(gestorImagenes, never()).guardar(any(), any());
+        verify(gestorImagenes, never()).eliminar(any());
+    }
+
+    @Test
+    void rechazaRenombrarConElNombreDeOtroServicio() {
+        Servicio existente = servicioExistente(7L, "Corte", false);
+        Servicio otro = servicioExistente(9L, "Color", false);
+        when(repositorio.findById(7L)).thenReturn(Optional.of(existente));
+        when(repositorio.findByNombreIgnoreCase("Color")).thenReturn(Optional.of(otro));
+
+        ExcepcionReglaNegocio excepcion = assertThrows(ExcepcionReglaNegocio.class,
+                () -> servicio.actualizar(7L, solicitud("Color", "20.00", "30"), false));
+
+        assertEquals("DUPLICATE", excepcion.getCodigo());
+        assertEquals(HttpStatus.CONFLICT, excepcion.getStatus());
+        verify(repositorio, never()).save(any());
+    }
+
+    @Test
+    void permiteGuardarElMismoNombreDelPropioServicio() throws Exception {
+        Servicio existente = servicioExistente(7L, "Corte", false);
+        when(repositorio.findById(7L)).thenReturn(Optional.of(existente));
+        when(repositorio.findByNombreIgnoreCase("Corte")).thenReturn(Optional.of(existente));
+        when(repositorio.save(any(Servicio.class))).thenAnswer(invocacion -> invocacion.getArgument(0));
+
+        ServicioRespuesta respuesta = servicio.actualizar(7L, solicitud("Corte", "27.00", "45"), false);
+
+        assertEquals("Corte", respuesta.nombre());
+        verify(gestorImagenes, never()).eliminar(any());
+    }
+
+    @Test
+    void modificarUnServicioInexistenteDaNotFound() {
+        when(repositorio.findById(99L)).thenReturn(Optional.empty());
+
+        ExcepcionReglaNegocio excepcion = assertThrows(ExcepcionReglaNegocio.class,
+                () -> servicio.actualizar(99L, solicitud("Corte", "20.00", "30"), false));
+
+        assertEquals("NOT_FOUND", excepcion.getCodigo());
+        assertEquals(HttpStatus.NOT_FOUND, excepcion.getStatus());
+    }
+
+    @Test
+    void modificarUnServicioInactivoDaNotFound() {
+        Servicio inactivo = servicioExistente(7L, "Corte", false);
+        inactivo.setActivo(false);
+        when(repositorio.findById(7L)).thenReturn(Optional.of(inactivo));
+
+        ExcepcionReglaNegocio excepcion = assertThrows(ExcepcionReglaNegocio.class,
+                () -> servicio.actualizar(7L, solicitud("Corte", "20.00", "30"), false));
+
+        assertEquals("NOT_FOUND", excepcion.getCodigo());
+    }
+
+    @Test
+    void eliminaLaImagenCuandoSePideSinEnviarOtra() throws Exception {
+        Servicio existente = servicioExistente(7L, "Corte", true);
+        when(repositorio.findById(7L)).thenReturn(Optional.of(existente));
+        when(repositorio.findByNombreIgnoreCase("Corte")).thenReturn(Optional.of(existente));
+        when(repositorio.save(any(Servicio.class))).thenAnswer(invocacion -> invocacion.getArgument(0));
+
+        servicio.actualizar(7L, solicitud("Corte", "25.00", "45"), true);
+
+        verify(gestorImagenes).eliminar(7L);
+        assertEquals(false, existente.isTieneImagen());
+    }
+
+    @Test
+    void eliminarBloqueaSiElServicioTieneCitas() {
+        Servicio existente = servicioExistente(7L, "Corte", false);
+        when(repositorio.findById(7L)).thenReturn(Optional.of(existente));
+        when(repositorio.tieneCitas(7L)).thenReturn(true);
+
+        ExcepcionReglaNegocio excepcion = assertThrows(ExcepcionReglaNegocio.class,
+                () -> servicio.eliminar(7L));
+
+        assertEquals("SERVICE_IN_USE", excepcion.getCodigo());
+        assertEquals(HttpStatus.CONFLICT, excepcion.getStatus());
+        verify(repositorio, never()).deleteById(any());
+    }
+
+    @Test
+    void eliminarQuitaRelacionesImagenYRegistro() {
+        Servicio existente = servicioExistente(7L, "Corte", true);
+        when(repositorio.findById(7L)).thenReturn(Optional.of(existente));
+        when(repositorio.tieneCitas(7L)).thenReturn(false);
+
+        servicio.eliminar(7L);
+
+        verify(repositorio).desvincularDeEstilistas(7L);
+        verify(gestorImagenes).eliminar(7L);
+        verify(repositorio).deleteById(7L);
+    }
+
+    @Test
+    void eliminarUnServicioInexistenteDaNotFound() {
+        when(repositorio.findById(99L)).thenReturn(Optional.empty());
+
+        ExcepcionReglaNegocio excepcion = assertThrows(ExcepcionReglaNegocio.class,
+                () -> servicio.eliminar(99L));
+
+        assertEquals("NOT_FOUND", excepcion.getCodigo());
+    }
 }

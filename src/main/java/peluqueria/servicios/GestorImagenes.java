@@ -48,6 +48,14 @@ public class GestorImagenes {
         repositorioImagen.save(imagen);
     }
 
+    /** Borra la imagen del servicio si existe. La usa la modificación y el borrado definitivo. */
+    @Transactional
+    public void eliminar(Long idServicio) {
+        if (repositorioImagen.existsById(idServicio)) {
+            repositorioImagen.deleteById(idServicio);
+        }
+    }
+
     @Transactional(readOnly = true)
     public ImagenServicio obtener(Long idServicio) {
         return repositorioImagen.findById(idServicio)
