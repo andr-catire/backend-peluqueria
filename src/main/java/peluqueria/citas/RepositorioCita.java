@@ -3,12 +3,23 @@ package peluqueria.citas;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface RepositorioCita extends JpaRepository<Cita, Long> {
+
+    /**
+     * Trae una cita con su agenda, estilista, cliente y servicio en una sola consulta.
+     * Se usa al reprogramar para no disparar consultas perezosas adicionales.
+     */
+    @EntityGraph(attributePaths = {"agenda", "agenda.estilista", "cliente", "servicio"})
+    @Query("SELECT c FROM Cita c WHERE c.id = :id")
+    Optional<Cita> buscarDetallePorId(@Param("id") Long id);
+
 
     @Query("""
             SELECT c FROM Cita c
@@ -40,11 +51,44 @@ public interface RepositorioCita extends JpaRepository<Cita, Long> {
             SELECT c FROM Cita c
             JOIN FETCH c.agenda a
             JOIN FETCH a.estilista e
+            JOIN FETCH c.cliente cl
             JOIN FETCH c.servicio s
             WHERE c.cliente.id = :clienteId
             ORDER BY a.fecha DESC, c.horaInicio DESC
             """)
     List<Cita> buscarPorCliente(@Param("clienteId") Long clienteId);
+
+    /** Citas de un solo día para toda la peluquería (vista Día del administrador). */
+    @Query("""
+            SELECT c FROM Cita c
+            JOIN FETCH c.agenda a
+            JOIN FETCH a.estilista e
+            JOIN FETCH c.cliente cl
+            JOIN FETCH c.servicio s
+            WHERE a.fecha = :fecha
+              AND c.estado <> :cancelada
+            ORDER BY e.nombre ASC, c.horaInicio ASC
+            """)
+    List<Cita> buscarDelDia(
+            @Param("fecha") LocalDate fecha,
+            @Param("cancelada") EstadoCita cancelada);
+
+    /** Citas de un solo día para un estilista concreto (vista Día del personal). */
+    @Query("""
+            SELECT c FROM Cita c
+            JOIN FETCH c.agenda a
+            JOIN FETCH a.estilista e
+            JOIN FETCH c.cliente cl
+            JOIN FETCH c.servicio s
+            WHERE a.estilista.id = :estilistaId
+              AND a.fecha = :fecha
+              AND c.estado <> :cancelada
+            ORDER BY c.horaInicio ASC
+            """)
+    List<Cita> buscarDelDiaPorEstilista(
+            @Param("estilistaId") Long estilistaId,
+            @Param("fecha") LocalDate fecha,
+            @Param("cancelada") EstadoCita cancelada);
 
     @Query("""
             SELECT c FROM Cita c

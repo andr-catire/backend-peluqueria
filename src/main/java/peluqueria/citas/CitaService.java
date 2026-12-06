@@ -6,6 +6,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,11 +15,10 @@ import peluqueria.excepcion.ExcepcionReglaNegocio;
 import peluqueria.clientes.Cliente;
 import peluqueria.personal.Estilista;
 import peluqueria.servicios.Servicio;
-import peluqueria.usuarios.Usuario;
+import peluqueria.usuarios.Rol;
 import peluqueria.clientes.RepositorioCliente;
 import peluqueria.personal.RepositorioEstilista;
 import peluqueria.servicios.RepositorioServicio;
-import peluqueria.usuarios.RepositorioUsuario;
 import peluqueria.personal.EstilistaResumenRespuesta;
 @Service
 public class CitaService {
@@ -32,21 +32,18 @@ public class CitaService {
     private final RepositorioServicio repositorioServicio;
     private final RepositorioEstilista repositorioEstilista;
     private final RepositorioCliente repositorioCliente;
-    private final RepositorioUsuario repositorioUsuario;
 
     public CitaService(
             RepositorioCita repositorioCita,
             RepositorioAgenda repositorioAgenda,
             RepositorioServicio repositorioServicio,
             RepositorioEstilista repositorioEstilista,
-            RepositorioCliente repositorioCliente,
-            RepositorioUsuario repositorioUsuario) {
+            RepositorioCliente repositorioCliente) {
         this.repositorioCita = repositorioCita;
         this.repositorioAgenda = repositorioAgenda;
         this.repositorioServicio = repositorioServicio;
         this.repositorioEstilista = repositorioEstilista;
         this.repositorioCliente = repositorioCliente;
-        this.repositorioUsuario = repositorioUsuario;
     }
 
     /** Lista los estilistas activos que ofrecen un servicio activo específico. */
@@ -155,7 +152,8 @@ public class CitaService {
             throw ExcepcionReglaNegocio.invalida("OUT_OF_HOURS", "El servicio excede el horario de atención (09:00 a 18:00).");
         }
 
-        // Validar que el estilista ofrece el servicio
+        // Validar que el estilista existe, está activo y ofrece el servicio
+        Estilista estilista = obtenerEstilistaActivo(solicitud.estilistaId());
         List<Servicio> serviciosEstilista = repositorioEstilista.buscarServicios(solicitud.estilistaId());
         boolean ofrece = serviciosEstilista.stream().anyMatch(s -> s.getId().equals(servicio.getId()));
         if (!ofrece) {
@@ -174,25 +172,8 @@ public class CitaService {
             throw ExcepcionReglaNegocio.conflicto("CLIENT_BUSY", "Ya tienes una cita agendada en ese mismo horario.");
         }
 
-        Usuario usuarioEstilista = repositorioUsuario.findById(solicitud.estilistaId())
-                .orElseThrow(() -> new ExcepcionRecursoNoEncontrado("No se encontró el estilista."));
-
         // Obtener o crear la agenda del día para el estilista
-        Agenda agenda = repositorioAgenda.findByEstilistaIdAndFecha(solicitud.estilistaId(), fecha)
-                .orElseGet(() -> {
-                    Estilista estilista = new Estilista();
-                    estilista.setId(usuarioEstilista.getId());
-                    estilista.setNombre(usuarioEstilista.getNombre());
-                    estilista.setEmail(usuarioEstilista.getEmail());
-                    Agenda nueva = new Agenda();
-                    nueva.setEstilista(estilista);
-                    nueva.setFecha(fecha);
-                    return repositorioAgenda.save(nueva);
-                });
-
-        if (agenda.getEstilista().getNombre() == null) {
-            agenda.getEstilista().setNombre(usuarioEstilista.getNombre());
-        }
+        Agenda agenda = obtenerOCrearAgenda(estilista, fecha);
 
         Cita cita = new Cita();
         cita.setAgenda(agenda);
@@ -207,6 +188,113 @@ public class CitaService {
         return CitaRespuesta.desde(guardada);
     }
 
+    /** Reprograma una cita existente: cambia la fecha, la hora y el estilista que la atiende. */
+    @Transactional
+    public CitaRespuesta modificar(Long citaId, SolicitudModificarCita solicitud, Long usuarioId, Rol rol) {
+        Cita cita = repositorioCita.buscarDetallePorId(citaId)
+                .orElseThrow(() -> new ExcepcionRecursoNoEncontrado("La cita no existe."));
+
+        if (cita.getEstado() == EstadoCita.CANCELADA || cita.getEstado() == EstadoCita.COMPLETADA) {
+            throw ExcepcionReglaNegocio.invalida("NOT_MODIFIABLE",
+                    "Solo se pueden reprogramar citas pendientes o confirmadas.");
+        }
+
+        Long estilistaActualId = cita.getAgenda().getEstilista().getId();
+        if (rol == Rol.PERSONAL) {
+            if (!estilistaActualId.equals(usuarioId)) {
+                throw new ExcepcionReglaNegocio("FORBIDDEN",
+                        "Solo puedes modificar las citas de tu propia agenda.", HttpStatus.FORBIDDEN);
+            }
+            if (!solicitud.estilistaId().equals(usuarioId)) {
+                throw new ExcepcionReglaNegocio("FORBIDDEN",
+                        "Solo puedes reasignar la cita a tu propia agenda.", HttpStatus.FORBIDDEN);
+            }
+        }
+
+        LocalDate fecha = solicitud.fecha();
+        LocalTime inicio = solicitud.horaInicio();
+        LocalDate hoy = LocalDate.now();
+
+        if (fecha.isBefore(hoy)) {
+            throw ExcepcionReglaNegocio.invalida("PAST_DATE", "No puedes mover una cita a fechas pasadas.");
+        }
+        if (fecha.equals(hoy) && !inicio.isAfter(LocalTime.now().plusMinutes(5))) {
+            throw ExcepcionReglaNegocio.invalida("PAST_TIME",
+                    "La hora seleccionada ya ha pasado para el día de hoy.");
+        }
+        if (fecha.isAfter(hoy.plusDays(7))) {
+            throw ExcepcionReglaNegocio.invalida("DATE_OUT_OF_RANGE",
+                    "Solo se puede reprogramar con un máximo de 7 días de anticipación.");
+        }
+        if (fecha.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            throw ExcepcionReglaNegocio.invalida("CLOSED_DAY", "La peluquería permanece cerrada los domingos.");
+        }
+
+        Servicio servicio = cita.getServicio();
+        if (!servicio.isActivo()) {
+            throw ExcepcionReglaNegocio.invalida("INACTIVE_SERVICE",
+                    "El servicio de esta cita no se encuentra activo.");
+        }
+
+        LocalTime fin = inicio.plusMinutes(servicio.getDuracionMinutos());
+        if (inicio.isBefore(APERTURA) || fin.isAfter(CIERRE)) {
+            throw ExcepcionReglaNegocio.invalida("OUT_OF_HOURS",
+                    "El servicio excede el horario de atención (09:00 a 18:00).");
+        }
+
+        // El estilista nuevo también tiene que existir, estar activo y ofrecer el servicio de la cita.
+        Estilista estilista = obtenerEstilistaActivo(solicitud.estilistaId());
+        List<Servicio> serviciosEstilista = repositorioEstilista.buscarServicios(solicitud.estilistaId());
+        boolean ofrece = serviciosEstilista.stream().anyMatch(s -> s.getId().equals(servicio.getId()));
+        if (!ofrece) {
+            throw ExcepcionReglaNegocio.invalida("SERVICE_NOT_OFFERED",
+                    "El estilista seleccionado no ofrece este servicio.");
+        }
+
+        // Se excluye la propia cita: no puede chocar consigo misma.
+        List<Cita> citasEstilista = repositorioCita.buscarPorEstilistaYFecha(
+                solicitud.estilistaId(), fecha, EstadoCita.CANCELADA);
+        if (seSolapa(inicio, fin, citasEstilista, citaId)) {
+            throw ExcepcionReglaNegocio.conflicto("STYLIST_BUSY",
+                    "El estilista ya tiene una cita reservada en ese horario.");
+        }
+
+        Long clienteId = cita.getCliente().getId();
+        List<Cita> citasCliente = repositorioCita.buscarPorClienteYFecha(clienteId, fecha, EstadoCita.CANCELADA);
+        if (seSolapa(inicio, fin, citasCliente, citaId)) {
+            throw ExcepcionReglaNegocio.conflicto("CLIENT_BUSY",
+                    "El cliente ya tiene otra cita agendada en ese mismo horario.");
+        }
+
+        cita.setAgenda(obtenerOCrearAgenda(estilista, fecha));
+        cita.setHoraInicio(inicio);
+        cita.setHoraFin(fin);
+
+        return CitaRespuesta.desde(repositorioCita.save(cita));
+    }
+
+    /** Devuelve el estilista si existe y está activo; si no, corta la operación. */
+    private Estilista obtenerEstilistaActivo(Long estilistaId) {
+        Estilista estilista = repositorioEstilista.findById(estilistaId)
+                .orElseThrow(() -> new ExcepcionRecursoNoEncontrado("No se encontró el estilista."));
+        if (!estilista.isActivo()) {
+            throw ExcepcionReglaNegocio.invalida("INACTIVE_STYLIST",
+                    "El estilista seleccionado no está disponible.");
+        }
+        return estilista;
+    }
+
+    /** Devuelve la agenda del estilista para esa fecha; la crea si todavía no existe. */
+    private Agenda obtenerOCrearAgenda(Estilista estilista, LocalDate fecha) {
+        return repositorioAgenda.findByEstilistaIdAndFecha(estilista.getId(), fecha)
+                .orElseGet(() -> {
+                    Agenda nueva = new Agenda();
+                    nueva.setEstilista(estilista);
+                    nueva.setFecha(fecha);
+                    return repositorioAgenda.save(nueva);
+                });
+    }
+
     /** Lista las citas de un cliente. */
     @Transactional(readOnly = true)
     public List<CitaRespuesta> obtenerMisCitas(Long clienteId) {
@@ -214,6 +302,16 @@ public class CitaService {
                 .stream()
                 .map(CitaRespuesta::desde)
                 .toList();
+    }
+
+    /** Lista las citas de un día para la agenda (Admin / Estilista). */
+    @Transactional(readOnly = true)
+    public List<CitaRespuesta> obtenerCitasDelDia(LocalDate fecha, Long estilistaId) {
+        List<Cita> citas = (estilistaId != null)
+                ? repositorioCita.buscarDelDiaPorEstilista(estilistaId, fecha, EstadoCita.CANCELADA)
+                : repositorioCita.buscarDelDia(fecha, EstadoCita.CANCELADA);
+
+        return citas.stream().map(CitaRespuesta::desde).toList();
     }
 
     /** Lista las citas para la agenda semanal (Admin / Estilista). */
@@ -227,7 +325,14 @@ public class CitaService {
     }
 
     private static boolean seSolapa(LocalTime inicio, LocalTime fin, List<Cita> citas) {
+        return seSolapa(inicio, fin, citas, null);
+    }
+
+    private static boolean seSolapa(LocalTime inicio, LocalTime fin, List<Cita> citas, Long citaExcluidaId) {
         for (Cita c : citas) {
+            if (citaExcluidaId != null && citaExcluidaId.equals(c.getId())) {
+                continue;
+            }
             // Se solapa si inicio < c.fin Y fin > c.inicio
             if (inicio.isBefore(c.getHoraFin()) && fin.isAfter(c.getHoraInicio())) {
                 return true;

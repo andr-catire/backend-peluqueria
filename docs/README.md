@@ -228,7 +228,7 @@ las tareas y el estado actual del equipo.
 ## Documentación
 
 - [`BRIEF EQUIPO 57 6.pdf`](BRIEF%20EQUIPO%2057%206.pdf): brief del producto.
-- Contrato de la API: `api-servicios.md`, `api-personal.md`, `api-asistencia.md` y `api-perfil.md`.
+- Contrato de la API: `api-servicios.md`, `api-personal.md`, `api-asistencia.md`, `api-perfil.md` y `api-citas.md`.
 
 ## Seguridad
 
