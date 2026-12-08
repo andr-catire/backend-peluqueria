@@ -121,4 +121,12 @@ public class ControladorCita {
             @Valid @RequestBody SolicitudVerificarCita solicitud) {
         return citaService.verificarCita(id, solicitud.accion());
     }
+
+    /** Cancela una cita programada. Solo ADMIN y PERSONAL; el PERSONAL, solo su propia agenda. */
+    @PostMapping("/citas/{id}/cancelar")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PERSONAL')")
+    public CitaRespuesta cancelar(@PathVariable Long id) {
+        Usuario usuario = usuarioActual.usuario();
+        return citaService.cancelar(id, usuario.getId(), usuario.getRol());
+    }
 }

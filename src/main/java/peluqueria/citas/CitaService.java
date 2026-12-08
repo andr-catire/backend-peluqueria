@@ -292,6 +292,36 @@ public class CitaService {
         return CitaRespuesta.desde(repositorioCita.save(cita));
     }
 
+    /**
+     * Cancela una cita programada (pendiente o confirmada). No se borra: cambia de estado,
+     * para que quede en el historial y libere el horario del estilista.
+     * El PERSONAL solo puede cancelar las citas de su propia agenda.
+     */
+    @Transactional
+    public CitaRespuesta cancelar(Long citaId, Long usuarioId, Rol rol) {
+        Cita cita = repositorioCita.buscarDetallePorId(citaId)
+                .orElseThrow(() -> new ExcepcionRecursoNoEncontrado("La cita no existe."));
+
+        if (cita.getEstado() == EstadoCita.CANCELADA) {
+            throw ExcepcionReglaNegocio.conflicto("ALREADY_CANCELLED",
+                    "La cita ya está cancelada.");
+        }
+
+        if (cita.getEstado() != EstadoCita.PENDIENTE && cita.getEstado() != EstadoCita.CONFIRMADA) {
+            throw ExcepcionReglaNegocio.invalida("NOT_CANCELLABLE",
+                    "Solo se pueden cancelar citas pendientes o confirmadas.");
+        }
+
+        Long estilistaId = cita.getAgenda().getEstilista().getId();
+        if (rol == Rol.PERSONAL && !estilistaId.equals(usuarioId)) {
+            throw new ExcepcionReglaNegocio("FORBIDDEN",
+                    "Solo puedes cancelar las citas de tu propia agenda.", HttpStatus.FORBIDDEN);
+        }
+
+        cita.setEstado(EstadoCita.CANCELADA);
+        return CitaRespuesta.desde(repositorioCita.save(cita));
+    }
+
     /** Devuelve el estilista si existe y está activo; si no, corta la operación. */
     private Estilista obtenerEstilistaActivo(Long estilistaId) {
         Estilista estilista = repositorioEstilista.findById(estilistaId)
