@@ -113,6 +113,59 @@ public class GestorEstilistas {
                 adminEmail, idEstilista);
     }
 
+    /** Consulta las citas pendientes y servicios que quedarían sin estilistas antes de eliminar. */
+    @Transactional(readOnly = true)
+    public ImpactoEliminacionEstilistaRespuesta obtenerImpactoEliminacion(Long idEstilista) {
+        Estilista estilista = repositorioEstilista.findById(idEstilista)
+                .orElseThrow(() -> new ExcepcionRecursoNoEncontrado(
+                        "No existe el estilista que quieres eliminar."));
+
+        LocalDate hoy = LocalDate.now(ZONA_HORARIA);
+        long citasPendientes = repositorioEstilista.contarCitasPendientes(idEstilista, hoy);
+        List<String> serviciosSinEstilistas =
+                repositorioEstilista.buscarServiciosQueQuedarianSinEstilistas(idEstilista);
+
+        return new ImpactoEliminacionEstilistaRespuesta(
+                estilista.getId(),
+                estilista.getNombre(),
+                citasPendientes,
+                serviciosSinEstilistas);
+    }
+
+    /**
+     * Elimina definitivamente un estilista de la base de datos junto con sus citas, agendas,
+     * asistencias y vinculaciones a servicios. Los servicios quedan intactos aunque se queden
+     * sin estilistas asignados.
+     */
+    @Transactional
+    public EliminacionEstilistaRespuesta eliminarDefinitivamente(Long idEstilista, String adminEmail) {
+        Estilista estilista = repositorioEstilista.findById(idEstilista)
+                .orElseThrow(() -> new ExcepcionRecursoNoEncontrado(
+                        "No existe el estilista que quieres eliminar."));
+
+        String nombre = estilista.getNombre();
+        LocalDate hoy = LocalDate.now(ZONA_HORARIA);
+        long citasPendientes = repositorioEstilista.contarCitasPendientes(idEstilista, hoy);
+        List<String> serviciosSinEstilistas =
+                repositorioEstilista.buscarServiciosQueQuedarianSinEstilistas(idEstilista);
+
+        repositorioEstilista.eliminarCitasPorEstilista(idEstilista);
+        repositorioEstilista.eliminarAgendasPorEstilista(idEstilista);
+        repositorioEstilista.eliminarAsistenciasPorEstilista(idEstilista);
+        repositorioEstilista.desvincularDeServicios(idEstilista);
+        estilista.setServicios(new HashSet<>());
+        repositorioEstilista.delete(estilista);
+
+        log.info("AUDITORIA accion=EMPLEADO_ELIMINADO admin={} objetivo={} citasPendientesEliminadas={}",
+                adminEmail, idEstilista, citasPendientes);
+
+        return new EliminacionEstilistaRespuesta(
+                idEstilista,
+                nombre,
+                citasPendientes,
+                serviciosSinEstilistas);
+    }
+
     private List<Servicio> cargarServicios(Set<Long> ids) {
         List<Servicio> servicios = repositorioServicio.findAllById(ids);
 

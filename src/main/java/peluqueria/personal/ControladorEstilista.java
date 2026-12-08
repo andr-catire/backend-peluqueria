@@ -61,4 +61,18 @@ public class ControladorEstilista {
         gestorEstilistas.desvincularEstilista(idEstilista, usuarioActual.email());
         return ResponseEntity.noContent().build();
     }
+
+    /** Consulta el impacto de eliminar definitivamente a un estilista. Solo ADMIN. */
+    @GetMapping("/{idEstilista}/impacto-eliminacion")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ImpactoEliminacionEstilistaRespuesta impactoEliminacion(@PathVariable Long idEstilista) {
+        return gestorEstilistas.obtenerImpactoEliminacion(idEstilista);
+    }
+
+    /** Elimina definitivamente un estilista y sus registros asociados. Solo ADMIN. */
+    @DeleteMapping("/{idEstilista}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public EliminacionEstilistaRespuesta eliminar(@PathVariable Long idEstilista) {
+        return gestorEstilistas.eliminarDefinitivamente(idEstilista, usuarioActual.email());
+    }
 }

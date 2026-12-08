@@ -2,10 +2,13 @@ package peluqueria.citas;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +17,7 @@ import peluqueria.excepcion.ExcepcionRecursoNoEncontrado;
 import peluqueria.excepcion.ExcepcionReglaNegocio;
 import peluqueria.clientes.Cliente;
 import peluqueria.personal.Estilista;
+import peluqueria.produccion.GestorProduccion;
 import peluqueria.servicios.Servicio;
 import peluqueria.usuarios.Rol;
 import peluqueria.clientes.RepositorioCliente;
@@ -23,6 +27,7 @@ import peluqueria.personal.EstilistaResumenRespuesta;
 @Service
 public class CitaService {
 
+    private static final ZoneId ZONA_HORARIA = ZoneId.of("America/Caracas");
     private static final LocalTime APERTURA = LocalTime.of(9, 0);
     private static final LocalTime CIERRE = LocalTime.of(18, 0);
     private static final int INTERVALO_MINUTOS = 30;
@@ -32,6 +37,7 @@ public class CitaService {
     private final RepositorioServicio repositorioServicio;
     private final RepositorioEstilista repositorioEstilista;
     private final RepositorioCliente repositorioCliente;
+    private final GestorProduccion gestorProduccion;
 
     public CitaService(
             RepositorioCita repositorioCita,
@@ -39,11 +45,24 @@ public class CitaService {
             RepositorioServicio repositorioServicio,
             RepositorioEstilista repositorioEstilista,
             RepositorioCliente repositorioCliente) {
+        this(repositorioCita, repositorioAgenda, repositorioServicio,
+                repositorioEstilista, repositorioCliente, null);
+    }
+
+    @Autowired
+    public CitaService(
+            RepositorioCita repositorioCita,
+            RepositorioAgenda repositorioAgenda,
+            RepositorioServicio repositorioServicio,
+            RepositorioEstilista repositorioEstilista,
+            RepositorioCliente repositorioCliente,
+            GestorProduccion gestorProduccion) {
         this.repositorioCita = repositorioCita;
         this.repositorioAgenda = repositorioAgenda;
         this.repositorioServicio = repositorioServicio;
         this.repositorioEstilista = repositorioEstilista;
         this.repositorioCliente = repositorioCliente;
+        this.gestorProduccion = gestorProduccion;
     }
 
     /** Lista los estilistas activos que ofrecen un servicio activo específico. */
@@ -194,7 +213,7 @@ public class CitaService {
         Cita cita = repositorioCita.buscarDetallePorId(citaId)
                 .orElseThrow(() -> new ExcepcionRecursoNoEncontrado("La cita no existe."));
 
-        if (cita.getEstado() == EstadoCita.CANCELADA || cita.getEstado() == EstadoCita.COMPLETADA) {
+        if (cita.getEstado() != EstadoCita.PENDIENTE && cita.getEstado() != EstadoCita.CONFIRMADA) {
             throw ExcepcionReglaNegocio.invalida("NOT_MODIFIABLE",
                     "Solo se pueden reprogramar citas pendientes o confirmadas.");
         }
@@ -322,6 +341,51 @@ public class CitaService {
                 : repositorioCita.buscarSemanal(fechaInicio, fechaFin, EstadoCita.CANCELADA);
 
         return citas.stream().map(CitaRespuesta::desde).toList();
+    }
+
+    /** Lista las citas cuya hora de fin ya pasó y esperan verificación del administrador. */
+    @Transactional(readOnly = true)
+    public List<CitaRespuesta> obtenerPendientesDeVerificacion() {
+        LocalDate hoy = LocalDate.now(ZONA_HORARIA);
+        LocalTime ahora = LocalTime.now(ZONA_HORARIA);
+        return repositorioCita.buscarPendientesDeVerificacion(
+                        hoy, ahora, List.of(EstadoCita.PENDIENTE, EstadoCita.CONFIRMADA))
+                .stream()
+                .map(CitaRespuesta::desde)
+                .toList();
+    }
+
+    /**
+     * Marca una cita vencida como REALIZADA (COMPLETADA + registro en producción),
+     * NO_ASISTIO o CANCELADA.
+     */
+    @Transactional
+    public CitaRespuesta verificarCita(Long citaId, AccionVerificacionCita accion) {
+        Cita cita = repositorioCita.buscarDetallePorId(citaId)
+                .orElseThrow(() -> new ExcepcionRecursoNoEncontrado("La cita no existe."));
+
+        if (cita.getEstado() != EstadoCita.PENDIENTE && cita.getEstado() != EstadoCita.CONFIRMADA) {
+            throw ExcepcionReglaNegocio.invalida("ALREADY_VERIFIED",
+                    "La cita ya fue verificada o cancelada.");
+        }
+
+        LocalDateTime finCita = LocalDateTime.of(cita.getAgenda().getFecha(), cita.getHoraFin());
+        if (finCita.isAfter(LocalDateTime.now(ZONA_HORARIA))) {
+            throw ExcepcionReglaNegocio.invalida("APPOINTMENT_NOT_FINISHED",
+                    "Solo puedes verificar citas cuyo horario de fin ya haya pasado.");
+        }
+
+        switch (accion) {
+            case REALIZADA -> cita.setEstado(EstadoCita.COMPLETADA);
+            case NO_ASISTIO -> cita.setEstado(EstadoCita.NO_ASISTIO);
+            case CANCELADA -> cita.setEstado(EstadoCita.CANCELADA);
+        }
+
+        Cita guardada = repositorioCita.save(cita);
+        if (accion == AccionVerificacionCita.REALIZADA && gestorProduccion != null) {
+            gestorProduccion.registrarDesdeCita(guardada);
+        }
+        return CitaRespuesta.desde(guardada);
     }
 
     private static boolean seSolapa(LocalTime inicio, LocalTime fin, List<Cita> citas) {

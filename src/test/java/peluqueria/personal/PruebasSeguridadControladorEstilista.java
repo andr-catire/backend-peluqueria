@@ -3,6 +3,7 @@ package peluqueria.personal;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -122,5 +123,33 @@ class PruebasSeguridadControladorEstilista {
                 .andExpect(jsonPath("$[0].nombre").value("Luis"));
 
         verify(gestorEstilistas).listar();
+    }
+
+    @Test
+    @WithMockUser(roles = "PERSONAL")
+    void unEstilistaNoPuedeConsultarImpactoNiEliminar() throws Exception {
+        mockMvc.perform(get("/api/personal/5/impacto-eliminacion"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/personal/5"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void unAdministradorConsultaImpactoYElimina() throws Exception {
+        when(usuarioActual.email()).thenReturn("admin@correo.com");
+        when(gestorEstilistas.obtenerImpactoEliminacion(5L)).thenReturn(
+                new ImpactoEliminacionEstilistaRespuesta(5L, "Marta", 1L, List.of()));
+        when(gestorEstilistas.eliminarDefinitivamente(5L, "admin@correo.com")).thenReturn(
+                new EliminacionEstilistaRespuesta(5L, "Marta", 1L, List.of()));
+
+        mockMvc.perform(get("/api/personal/5/impacto-eliminacion"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.citasPendientes").value(1));
+
+        mockMvc.perform(delete("/api/personal/5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.citasEliminadas").value(1));
     }
 }

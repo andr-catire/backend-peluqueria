@@ -184,4 +184,51 @@ class PruebasGestorEstilistas {
                 respuesta.stream().map(EstilistaRespuesta::nombre).toList());
         assertEquals(1, respuesta.getFirst().servicios().size());
     }
+
+    @Test
+    void consultaImpactoDeEliminacionConCitasYServiciosSinPersonal() {
+        Estilista marta = estilista(5L, "Marta", true, servicio(1L, "Corte", true));
+        when(repositorioEstilista.findById(5L)).thenReturn(Optional.of(marta));
+        when(repositorioEstilista.contarCitasPendientes(eq(5L), any(LocalDate.class))).thenReturn(3L);
+        when(repositorioEstilista.buscarServiciosQueQuedarianSinEstilistas(5L))
+                .thenReturn(List.of("Corte"));
+
+        ImpactoEliminacionEstilistaRespuesta impacto = gestor.obtenerImpactoEliminacion(5L);
+
+        assertEquals(5L, impacto.id());
+        assertEquals("Marta", impacto.nombre());
+        assertEquals(3L, impacto.citasPendientes());
+        assertEquals(List.of("Corte"), impacto.serviciosSinEstilistas());
+    }
+
+    @Test
+    void eliminaDefinitivamenteAlEstilistaYCitasAgendasAsistenciasYServicios() {
+        Estilista marta = estilista(5L, "Marta", true, servicio(1L, "Corte", true));
+        when(repositorioEstilista.findById(5L)).thenReturn(Optional.of(marta));
+        when(repositorioEstilista.contarCitasPendientes(eq(5L), any(LocalDate.class))).thenReturn(2L);
+        when(repositorioEstilista.buscarServiciosQueQuedarianSinEstilistas(5L))
+                .thenReturn(List.of("Corte"));
+
+        EliminacionEstilistaRespuesta respuesta = gestor.eliminarDefinitivamente(5L, "admin@correo.com");
+
+        assertEquals(5L, respuesta.id());
+        assertEquals("Marta", respuesta.nombre());
+        assertEquals(2L, respuesta.citasEliminadas());
+        assertEquals(List.of("Corte"), respuesta.serviciosSinEstilistas());
+
+        verify(repositorioEstilista).eliminarCitasPorEstilista(5L);
+        verify(repositorioEstilista).eliminarAgendasPorEstilista(5L);
+        verify(repositorioEstilista).eliminarAsistenciasPorEstilista(5L);
+        verify(repositorioEstilista).desvincularDeServicios(5L);
+        verify(repositorioEstilista).delete(marta);
+    }
+
+    @Test
+    void lanza404SiNoExisteElEstilistaAEliminar() {
+        when(repositorioEstilista.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(ExcepcionRecursoNoEncontrado.class,
+                () -> gestor.eliminarDefinitivamente(99L, "admin@correo.com"));
+        verify(repositorioEstilista, never()).delete(any());
+    }
 }

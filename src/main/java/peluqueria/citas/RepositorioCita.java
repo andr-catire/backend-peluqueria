@@ -121,4 +121,20 @@ public interface RepositorioCita extends JpaRepository<Cita, Long> {
             @Param("desde") LocalDate desde,
             @Param("hasta") LocalDate hasta,
             @Param("cancelada") EstadoCita cancelada);
+
+    /** Citas pendientes o confirmadas cuya hora de fin ya pasó y esperan verificación del admin. */
+    @Query("""
+            SELECT c FROM Cita c
+            JOIN FETCH c.agenda a
+            JOIN FETCH a.estilista e
+            JOIN FETCH c.cliente cl
+            JOIN FETCH c.servicio s
+            WHERE c.estado IN :estados
+              AND (a.fecha < :hoy OR (a.fecha = :hoy AND c.horaFin <= :ahora))
+            ORDER BY a.fecha DESC, c.horaFin DESC
+            """)
+    List<Cita> buscarPendientesDeVerificacion(
+            @Param("hoy") LocalDate hoy,
+            @Param("ahora") LocalTime ahora,
+            @Param("estados") List<EstadoCita> estados);
 }

@@ -3,6 +3,8 @@ package peluqueria.personal;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -101,5 +103,29 @@ class PruebasControladorEstilista {
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("EMAIL_TAKEN"));
+    }
+
+    @Test
+    void consultaImpactoDeEliminacionYResponde200() throws Exception {
+        when(gestorEstilistas.obtenerImpactoEliminacion(5L)).thenReturn(
+                new ImpactoEliminacionEstilistaRespuesta(5L, "Marta", 2L, List.of("Corte")));
+
+        mockMvc.perform(get("/api/personal/5/impacto-eliminacion"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(5))
+                .andExpect(jsonPath("$.citasPendientes").value(2))
+                .andExpect(jsonPath("$.serviciosSinEstilistas[0]").value("Corte"));
+    }
+
+    @Test
+    void eliminaEstilistaDefinitivamenteYResponde200() throws Exception {
+        when(gestorEstilistas.eliminarDefinitivamente(5L, "admin@correo.com")).thenReturn(
+                new EliminacionEstilistaRespuesta(5L, "Marta", 2L, List.of("Corte")));
+
+        mockMvc.perform(delete("/api/personal/5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(5))
+                .andExpect(jsonPath("$.citasEliminadas").value(2))
+                .andExpect(jsonPath("$.serviciosSinEstilistas[0]").value("Corte"));
     }
 }

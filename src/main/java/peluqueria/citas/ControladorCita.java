@@ -105,4 +105,20 @@ public class ControladorCita {
         Usuario usuario = usuarioActual.usuario();
         return citaService.modificar(id, solicitud, usuario.getId(), usuario.getRol());
     }
+
+    /** Lista las citas cuyo horario de fin ya pasó y esperan verificación. Solo ADMIN. */
+    @GetMapping("/citas/pendientes-verificacion")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<CitaRespuesta> obtenerPendientesDeVerificacion() {
+        return citaService.obtenerPendientesDeVerificacion();
+    }
+
+    /** Verifica si una cita vencida fue realizada, no asistió o cancelada. Solo ADMIN. */
+    @PostMapping("/citas/{id}/verificar")
+    @PreAuthorize("hasRole('ADMIN')")
+    public CitaRespuesta verificar(
+            @PathVariable Long id,
+            @Valid @RequestBody SolicitudVerificarCita solicitud) {
+        return citaService.verificarCita(id, solicitud.accion());
+    }
 }
