@@ -21,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import peluqueria.clientes.Cliente;
 import peluqueria.clientes.RepositorioCliente;
 import peluqueria.excepcion.ExcepcionReglaNegocio;
+import peluqueria.produccion.GestorProduccion;
 import peluqueria.personal.Estilista;
 import peluqueria.personal.RepositorioEstilista;
 import peluqueria.servicios.RepositorioServicio;
@@ -52,7 +53,8 @@ class PruebasCitaService {
                 repositorioAgenda,
                 mock(RepositorioServicio.class),
                 repositorioEstilista,
-                mock(RepositorioCliente.class));
+                mock(RepositorioCliente.class),
+                mock(GestorProduccion.class));
 
         servicioCatalogo = new Servicio();
         servicioCatalogo.setId(1L);

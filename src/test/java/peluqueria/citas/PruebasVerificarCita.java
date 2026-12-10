@@ -3,6 +3,8 @@ package peluqueria.citas;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -90,7 +92,7 @@ class PruebasVerificarCita {
         CitaRespuesta respuesta = citaService.verificarCita(10L, AccionVerificacionCita.REALIZADA);
 
         assertEquals("COMPLETADA", respuesta.estado());
-        verify(gestorProduccion).registrarDesdeCita(cita);
+        verify(gestorProduccion).registrarDesdeCita(eq(10L), any(), anyString(), any(), any());
     }
 
     @Test
@@ -106,7 +108,7 @@ class PruebasVerificarCita {
         CitaRespuesta respuesta = citaService.verificarCita(10L, AccionVerificacionCita.NO_ASISTIO);
 
         assertEquals("NO_ASISTIO", respuesta.estado());
-        verify(gestorProduccion, never()).registrarDesdeCita(any());
+        verify(gestorProduccion, never()).registrarDesdeCita(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -122,6 +124,6 @@ class PruebasVerificarCita {
                 () -> citaService.verificarCita(10L, AccionVerificacionCita.REALIZADA));
 
         assertEquals("APPOINTMENT_NOT_FINISHED", ex.getCodigo());
-        verify(gestorProduccion, never()).registrarDesdeCita(any());
+        verify(gestorProduccion, never()).registrarDesdeCita(any(), any(), any(), any(), any());
     }
 }
