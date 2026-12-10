@@ -18,6 +18,7 @@ import peluqueria.clientes.Cliente;
 import peluqueria.clientes.RepositorioCliente;
 import peluqueria.personal.Estilista;
 import peluqueria.personal.RepositorioEstilista;
+import peluqueria.produccion.GestorProduccion;
 import peluqueria.servicios.RepositorioServicio;
 import peluqueria.servicios.Servicio;
 
@@ -40,7 +41,8 @@ class PruebasCitasDelDia {
                 mock(RepositorioAgenda.class),
                 mock(RepositorioServicio.class),
                 mock(RepositorioEstilista.class),
-                mock(RepositorioCliente.class));
+                mock(RepositorioCliente.class),
+                mock(GestorProduccion.class));
 
         luis = new Estilista();
         luis.setId(2L);

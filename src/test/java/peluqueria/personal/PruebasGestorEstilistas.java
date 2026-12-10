@@ -145,8 +145,8 @@ class PruebasGestorEstilistas {
     void noDesactivaSiTieneCitasFuturas() {
         Estilista estilista = estilista(5L, "marta", true, servicio(1L, "Corte", true));
         when(repositorioEstilista.findById(5L)).thenReturn(Optional.of(estilista));
-        when(repositorioEstilista.tieneCitasFuturasActivas(eq(5L), any(LocalDate.class)))
-                .thenReturn(true);
+        when(repositorioEstilista.contarCitasPendientes(eq(5L), any(), any(LocalDate.class)))
+                .thenReturn(1L);
 
         ExcepcionReglaNegocio excepcion = assertThrows(ExcepcionReglaNegocio.class,
                 () -> gestor.desvincularEstilista(5L, "admin@correo.com"));
@@ -160,8 +160,8 @@ class PruebasGestorEstilistas {
     void desactivaSinCambiarElRolNiEliminarServicios() {
         Estilista estilista = estilista(5L, "marta", true, servicio(1L, "Corte", true));
         when(repositorioEstilista.findById(5L)).thenReturn(Optional.of(estilista));
-        when(repositorioEstilista.tieneCitasFuturasActivas(eq(5L), any(LocalDate.class)))
-                .thenReturn(false);
+        when(repositorioEstilista.contarCitasPendientes(eq(5L), any(), any(LocalDate.class)))
+                .thenReturn(0L);
 
         gestor.desvincularEstilista(5L, "admin@correo.com");
 
@@ -189,7 +189,8 @@ class PruebasGestorEstilistas {
     void consultaImpactoDeEliminacionConCitasYServiciosSinPersonal() {
         Estilista marta = estilista(5L, "Marta", true, servicio(1L, "Corte", true));
         when(repositorioEstilista.findById(5L)).thenReturn(Optional.of(marta));
-        when(repositorioEstilista.contarCitasPendientes(eq(5L), any(LocalDate.class))).thenReturn(3L);
+        when(repositorioEstilista.contarCitasPendientes(eq(5L), any(), any(LocalDate.class))).thenReturn(3L);
+        when(repositorioEstilista.contarCitasTotales(5L)).thenReturn(7L);
         when(repositorioEstilista.buscarServiciosQueQuedarianSinEstilistas(5L))
                 .thenReturn(List.of("Corte"));
 
@@ -198,6 +199,7 @@ class PruebasGestorEstilistas {
         assertEquals(5L, impacto.id());
         assertEquals("Marta", impacto.nombre());
         assertEquals(3L, impacto.citasPendientes());
+        assertEquals(7L, impacto.citasTotales());
         assertEquals(List.of("Corte"), impacto.serviciosSinEstilistas());
     }
 
@@ -205,7 +207,8 @@ class PruebasGestorEstilistas {
     void eliminaDefinitivamenteAlEstilistaYCitasAgendasAsistenciasYServicios() {
         Estilista marta = estilista(5L, "Marta", true, servicio(1L, "Corte", true));
         when(repositorioEstilista.findById(5L)).thenReturn(Optional.of(marta));
-        when(repositorioEstilista.contarCitasPendientes(eq(5L), any(LocalDate.class))).thenReturn(2L);
+        when(repositorioEstilista.contarCitasPendientes(eq(5L), any(), any(LocalDate.class))).thenReturn(2L);
+        when(repositorioEstilista.contarCitasTotales(5L)).thenReturn(9L);
         when(repositorioEstilista.buscarServiciosQueQuedarianSinEstilistas(5L))
                 .thenReturn(List.of("Corte"));
 
@@ -213,7 +216,7 @@ class PruebasGestorEstilistas {
 
         assertEquals(5L, respuesta.id());
         assertEquals("Marta", respuesta.nombre());
-        assertEquals(2L, respuesta.citasEliminadas());
+        assertEquals(9L, respuesta.citasEliminadas());
         assertEquals(List.of("Corte"), respuesta.serviciosSinEstilistas());
 
         verify(repositorioEstilista).eliminarCitasPorEstilista(5L);

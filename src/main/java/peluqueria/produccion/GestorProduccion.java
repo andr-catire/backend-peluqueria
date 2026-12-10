@@ -13,10 +13,12 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import peluqueria.citas.Cita;
-
 /**
  * Lógica de negocio del módulo de producción diaria y reportes por periodo.
+ *
+ * <p>No depende del módulo citas: recibe los datos de la cita ya verificada como valores simples
+ * (identificador, servicio, precio y fecha), así la dependencia va en una sola dirección
+ * (citas → produccion).
  */
 @Service
 public class GestorProduccion {
@@ -30,22 +32,27 @@ public class GestorProduccion {
     }
 
     /**
-     * Registra en producción el servicio ejecutado de una cita verificada como realizada.
-     * Es idempotente: si ya existe un registro para la cita, no duplica.
+     * Registra en producción un servicio realizado, congelando servicio, precio y fecha de la cita.
+     * Es idempotente: si ya existe un registro para esa cita, no duplica.
      */
     @Transactional
-    public void registrarDesdeCita(Cita cita) {
-        if (cita.getId() != null && repositorioProduccion.existsByCitaId(cita.getId())) {
+    public void registrarDesdeCita(
+            Long citaId,
+            Long servicioId,
+            String servicioNombre,
+            BigDecimal precioFinal,
+            LocalDateTime fechaRealizacion) {
+
+        if (citaId != null && repositorioProduccion.existsByCitaId(citaId)) {
             return;
         }
 
         Produccion registro = new Produccion();
-        registro.setCitaId(cita.getId());
-        registro.setServicioId(cita.getServicio().getId());
-        registro.setServicioNombre(cita.getServicio().getNombre());
-        registro.setPrecioFinal(cita.getCosto());
-        registro.setFechaRealizacion(
-                LocalDateTime.of(cita.getAgenda().getFecha(), cita.getHoraInicio()));
+        registro.setCitaId(citaId);
+        registro.setServicioId(servicioId);
+        registro.setServicioNombre(servicioNombre);
+        registro.setPrecioFinal(precioFinal);
+        registro.setFechaRealizacion(fechaRealizacion);
 
         repositorioProduccion.save(registro);
     }
@@ -66,16 +73,14 @@ public class GestorProduccion {
         LocalDateTime desdeDt = inicio.atStartOfDay();
         LocalDateTime hastaDt = finExclusivo.atStartOfDay();
 
-        List<Object[]> filasTotales = repositorioProduccion.resumirTotales(desdeDt, hastaDt);
-        long totalCitas = 0L;
         long totalServicios = 0L;
         BigDecimal totalGenerado = BigDecimal.ZERO;
 
+        List<Object[]> filasTotales = repositorioProduccion.resumirTotales(desdeDt, hastaDt);
         if (!filasTotales.isEmpty()) {
             Object[] fila = filasTotales.getFirst();
-            totalCitas = ((Number) fila[0]).longValue();
-            totalServicios = ((Number) fila[1]).longValue();
-            totalGenerado = (BigDecimal) fila[2];
+            totalServicios = ((Number) fila[0]).longValue();
+            totalGenerado = (BigDecimal) fila[1];
         }
 
         List<Object[]> filasServicios = repositorioProduccion.resumirPorServicio(desdeDt, hastaDt);
@@ -85,8 +90,7 @@ public class GestorProduccion {
             Long servicioId = fila[0] != null ? ((Number) fila[0]).longValue() : null;
             String nombre = (String) fila[1];
             long cantidad = ((Number) fila[2]).longValue();
-            long citasServicio = ((Number) fila[3]).longValue();
-            BigDecimal monto = (BigDecimal) fila[4];
+            BigDecimal monto = (BigDecimal) fila[3];
 
             double porcentaje = 0.0;
             if (totalGenerado.compareTo(BigDecimal.ZERO) > 0) {
@@ -96,14 +100,13 @@ public class GestorProduccion {
             }
 
             servicios.add(new ServicioProduccionRespuesta(
-                    servicioId, nombre, cantidad, citasServicio, monto, porcentaje));
+                    servicioId, nombre, cantidad, monto, porcentaje));
         }
 
         return new ResumenProduccionRespuesta(
                 periodo.name(),
                 inicio,
                 finExclusivo.minusDays(1),
-                totalCitas,
                 totalServicios,
                 totalGenerado,
                 servicios);

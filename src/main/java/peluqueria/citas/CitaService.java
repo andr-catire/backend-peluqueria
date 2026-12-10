@@ -8,7 +8,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,17 +43,6 @@ public class CitaService {
             RepositorioAgenda repositorioAgenda,
             RepositorioServicio repositorioServicio,
             RepositorioEstilista repositorioEstilista,
-            RepositorioCliente repositorioCliente) {
-        this(repositorioCita, repositorioAgenda, repositorioServicio,
-                repositorioEstilista, repositorioCliente, null);
-    }
-
-    @Autowired
-    public CitaService(
-            RepositorioCita repositorioCita,
-            RepositorioAgenda repositorioAgenda,
-            RepositorioServicio repositorioServicio,
-            RepositorioEstilista repositorioEstilista,
             RepositorioCliente repositorioCliente,
             GestorProduccion gestorProduccion) {
         this.repositorioCita = repositorioCita;
@@ -73,15 +61,10 @@ public class CitaService {
                 .orElseThrow(() -> ExcepcionReglaNegocio.noEncontrado(
                         "NOT_FOUND", "El servicio no existe."));
 
-        List<Object[]> filas = repositorioEstilista.buscarPorServicio(servicioId);
-        List<EstilistaResumenRespuesta> resultado = new ArrayList<>();
-        for (Object[] fila : filas) {
-            Long id = ((Number) fila[0]).longValue();
-            String nombre = (String) fila[1];
-            String email = (String) fila[2];
-            resultado.add(new EstilistaResumenRespuesta(id, nombre, email));
-        }
-        return resultado;
+        return repositorioEstilista.buscarPorServicio(servicioId).stream()
+                .map(estilista -> new EstilistaResumenRespuesta(
+                        estilista.getId(), estilista.getNombre(), estilista.getEmail()))
+                .toList();
     }
 
     /** Calcula las horas disponibles (en formato HH:mm) para un estilista y fecha dados. */
@@ -312,6 +295,13 @@ public class CitaService {
                     "Solo se pueden cancelar citas pendientes o confirmadas.");
         }
 
+        LocalDateTime finCita = LocalDateTime.of(cita.getAgenda().getFecha(), cita.getHoraFin());
+        if (finCita.isBefore(LocalDateTime.now(ZONA_HORARIA))) {
+            throw ExcepcionReglaNegocio.invalida(
+                    "APPOINTMENT_FINISHED",
+                    "La cita ya terminó: verifícala como realizada o no asistió.");
+        }
+
         Long estilistaId = cita.getAgenda().getEstilista().getId();
         if (rol == Rol.PERSONAL && !estilistaId.equals(usuarioId)) {
             throw new ExcepcionReglaNegocio("FORBIDDEN",
@@ -412,9 +402,16 @@ public class CitaService {
         }
 
         Cita guardada = repositorioCita.save(cita);
-        if (accion == AccionVerificacionCita.REALIZADA && gestorProduccion != null) {
-            gestorProduccion.registrarDesdeCita(guardada);
+
+        if (accion == AccionVerificacionCita.REALIZADA) {
+            gestorProduccion.registrarDesdeCita(
+                    guardada.getId(),
+                    guardada.getServicio().getId(),
+                    guardada.getServicio().getNombre(),
+                    guardada.getCosto(),
+                    LocalDateTime.of(guardada.getAgenda().getFecha(), guardada.getHoraInicio()));
         }
+
         return CitaRespuesta.desde(guardada);
     }
 

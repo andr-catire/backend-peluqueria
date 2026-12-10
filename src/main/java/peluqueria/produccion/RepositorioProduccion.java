@@ -13,7 +13,7 @@ public interface RepositorioProduccion extends JpaRepository<Produccion, Long> {
     boolean existsByCitaId(Long citaId);
 
     @Query("""
-            SELECT COUNT(DISTINCT p.citaId), COUNT(p), COALESCE(SUM(p.precioFinal), 0)
+            SELECT COUNT(p), COALESCE(SUM(p.precioFinal), 0)
             FROM Produccion p
             WHERE p.fechaRealizacion >= :desde AND p.fechaRealizacion < :hasta
             """)
@@ -22,7 +22,7 @@ public interface RepositorioProduccion extends JpaRepository<Produccion, Long> {
             @Param("hasta") LocalDateTime hasta);
 
     @Query("""
-            SELECT p.servicioId, p.servicioNombre, COUNT(p), COUNT(DISTINCT p.citaId), COALESCE(SUM(p.precioFinal), 0)
+            SELECT p.servicioId, p.servicioNombre, COUNT(p), COALESCE(SUM(p.precioFinal), 0)
             FROM Produccion p
             WHERE p.fechaRealizacion >= :desde AND p.fechaRealizacion < :hasta
             GROUP BY p.servicioId, p.servicioNombre

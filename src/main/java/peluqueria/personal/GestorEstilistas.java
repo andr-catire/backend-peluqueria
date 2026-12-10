@@ -8,6 +8,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import peluqueria.citas.EstadoCita;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -28,6 +30,10 @@ public class GestorEstilistas {
 
     private static final Logger log = LoggerFactory.getLogger(GestorEstilistas.class);
     private static final ZoneId ZONA_HORARIA = ZoneId.of("America/Caracas");
+
+    /** Estados que cuentan como cita "pendiente" al avisar del impacto de una eliminación. */
+    private static final List<EstadoCita> ESTADOS_PENDIENTES =
+            List.of(EstadoCita.PENDIENTE, EstadoCita.CONFIRMADA);
 
     private final RepositorioUsuario repositorioUsuario;
     private final RepositorioEstilista repositorioEstilista;
@@ -101,7 +107,7 @@ public class GestorEstilistas {
                         "No existe el estilista que quieres desactivar."));
 
         LocalDate hoy = LocalDate.now(ZONA_HORARIA);
-        if (repositorioEstilista.tieneCitasFuturasActivas(idEstilista, hoy)) {
+        if (repositorioEstilista.contarCitasPendientes(idEstilista, ESTADOS_PENDIENTES, hoy) > 0) {
             throw ExcepcionReglaNegocio.conflicto(
                     "PENDING_APPOINTMENTS",
                     "El estilista tiene citas pendientes o confirmadas. Reasígnalas o cancélalas antes de desactivarlo.");
@@ -121,7 +127,9 @@ public class GestorEstilistas {
                         "No existe el estilista que quieres eliminar."));
 
         LocalDate hoy = LocalDate.now(ZONA_HORARIA);
-        long citasPendientes = repositorioEstilista.contarCitasPendientes(idEstilista, hoy);
+        long citasPendientes =
+                repositorioEstilista.contarCitasPendientes(idEstilista, ESTADOS_PENDIENTES, hoy);
+        long citasTotales = repositorioEstilista.contarCitasTotales(idEstilista);
         List<String> serviciosSinEstilistas =
                 repositorioEstilista.buscarServiciosQueQuedarianSinEstilistas(idEstilista);
 
@@ -129,6 +137,7 @@ public class GestorEstilistas {
                 estilista.getId(),
                 estilista.getNombre(),
                 citasPendientes,
+                citasTotales,
                 serviciosSinEstilistas);
     }
 
@@ -145,7 +154,9 @@ public class GestorEstilistas {
 
         String nombre = estilista.getNombre();
         LocalDate hoy = LocalDate.now(ZONA_HORARIA);
-        long citasPendientes = repositorioEstilista.contarCitasPendientes(idEstilista, hoy);
+        long citasPendientes =
+                repositorioEstilista.contarCitasPendientes(idEstilista, ESTADOS_PENDIENTES, hoy);
+        long citasTotales = repositorioEstilista.contarCitasTotales(idEstilista);
         List<String> serviciosSinEstilistas =
                 repositorioEstilista.buscarServiciosQueQuedarianSinEstilistas(idEstilista);
 
@@ -162,7 +173,7 @@ public class GestorEstilistas {
         return new EliminacionEstilistaRespuesta(
                 idEstilista,
                 nombre,
-                citasPendientes,
+                citasTotales,
                 serviciosSinEstilistas);
     }
 
