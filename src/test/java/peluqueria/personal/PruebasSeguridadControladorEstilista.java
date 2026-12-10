@@ -140,7 +140,7 @@ class PruebasSeguridadControladorEstilista {
     void unAdministradorConsultaImpactoYElimina() throws Exception {
         when(usuarioActual.email()).thenReturn("admin@correo.com");
         when(gestorEstilistas.obtenerImpactoEliminacion(5L)).thenReturn(
-                new ImpactoEliminacionEstilistaRespuesta(5L, "Marta", 1L, List.of()));
+                new ImpactoEliminacionEstilistaRespuesta(5L, "Marta", 1L, 1L, List.of()));
         when(gestorEstilistas.eliminarDefinitivamente(5L, "admin@correo.com")).thenReturn(
                 new EliminacionEstilistaRespuesta(5L, "Marta", 1L, List.of()));
 

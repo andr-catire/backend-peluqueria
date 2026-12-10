@@ -70,14 +70,13 @@ class PruebasSeguridadControladorProduccion {
                         LocalDate.of(2026, 12, 7),
                         LocalDate.of(2026, 12, 7),
                         2L,
-                        2L,
                         new BigDecimal("45.00"),
                         List.of()));
 
         mockMvc.perform(get("/api/produccion/resumen").param("periodo", "HOY"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.periodo").value("HOY"))
-                .andExpect(jsonPath("$.totalCitasRealizadas").value(2))
+                .andExpect(jsonPath("$.totalServiciosRealizados").value(2))
                 .andExpect(jsonPath("$.totalGenerado").value(45.00));
     }
 }

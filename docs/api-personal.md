@@ -28,3 +28,25 @@ Solo `ADMIN`. Desactiva la cuenta sin cambiar su rol.
 ```json
 { "error": "CODIGO", "message": "..." }
 ```
+
+## GET /api/personal/{id}/impacto-eliminacion
+Solo `ADMIN`. Resumen previo a eliminar definitivamente a un estilista.
+
+```json
+{ "id": 5, "nombre": "Marta", "citasPendientes": 2, "citasTotales": 12, "serviciosSinEstilistas": ["Corte"] }
+```
+
+- `citasPendientes`: citas futuras pendientes o confirmadas.
+- `citasTotales`: todo el historial de citas que se borrará con el empleado.
+- `serviciosSinEstilistas`: servicios activos que quedarían sin ningún estilista que los ofrezca.
+- `200`: resumen.
+- `404`: el estilista no existe.
+
+## DELETE /api/personal/{id}
+Solo `ADMIN`. Elimina **definitivamente** la cuenta del estilista junto con sus citas, agendas y
+asistencias. Los servicios quedan activos aunque se queden sin estilistas.
+
+- `200`: `{ "id": 5, "nombre": "Marta", "citasEliminadas": 12, "serviciosSinEstilistas": ["Corte"] }`.
+- `401`: sin sesión.
+- `403`: sin rol `ADMIN`.
+- `404`: el estilista no existe.

@@ -52,7 +52,12 @@ class PruebasGestorProduccion {
 
         when(repositorioProduccion.existsByCitaId(99L)).thenReturn(false);
 
-        gestor.registrarDesdeCita(cita);
+        gestor.registrarDesdeCita(
+                99L,
+                servicio.getId(),
+                servicio.getNombre(),
+                cita.getCosto(),
+                LocalDateTime.of(agenda.getFecha(), cita.getHoraInicio()));
 
         ArgumentCaptor<Produccion> captor = ArgumentCaptor.forClass(Produccion.class);
         verify(repositorioProduccion).save(captor.capture());
@@ -71,7 +76,8 @@ class PruebasGestorProduccion {
         cita.setId(99L);
         when(repositorioProduccion.existsByCitaId(99L)).thenReturn(true);
 
-        gestor.registrarDesdeCita(cita);
+        gestor.registrarDesdeCita(99L, 4L, "Corte y Barba", new BigDecimal("25.00"),
+                LocalDateTime.of(2026, 12, 5, 14, 30));
 
         verify(repositorioProduccion, never()).save(any());
     }
@@ -83,18 +89,17 @@ class PruebasGestorProduccion {
         LocalDateTime hastaEsperado = LocalDate.of(2026, 12, 14).atStartOfDay(); // Lunes siguiente
 
         when(repositorioProduccion.resumirTotales(eq(desdeEsperado), eq(hastaEsperado)))
-                .thenReturn(List.<Object[]>of(new Object[]{3L, 3L, new BigDecimal("100.00")}));
+                .thenReturn(List.<Object[]>of(new Object[]{3L, new BigDecimal("100.00")}));
         when(repositorioProduccion.resumirPorServicio(eq(desdeEsperado), eq(hastaEsperado)))
                 .thenReturn(List.<Object[]>of(
-                        new Object[]{1L, "Tinte", 1L, 1L, new BigDecimal("60.00")},
-                        new Object[]{2L, "Corte", 2L, 2L, new BigDecimal("40.00")}));
+                        new Object[]{1L, "Tinte", 1L, new BigDecimal("60.00")},
+                        new Object[]{2L, "Corte", 2L, new BigDecimal("40.00")}));
 
         ResumenProduccionRespuesta resumen = gestor.obtenerResumen(PeriodoReporte.SEMANA, referencia);
 
         assertEquals("SEMANA", resumen.periodo());
         assertEquals(LocalDate.of(2026, 12, 7), resumen.desde());
         assertEquals(LocalDate.of(2026, 12, 13), resumen.hasta());
-        assertEquals(3L, resumen.totalCitasRealizadas());
         assertEquals(3L, resumen.totalServiciosRealizados());
         assertEquals(new BigDecimal("100.00"), resumen.totalGenerado());
         assertEquals(2, resumen.servicios().size());

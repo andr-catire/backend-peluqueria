@@ -84,6 +84,11 @@ public class ConfiguracionSeguridad {
                 .requestMatchers(HttpMethod.PUT, "/api/servicios/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/servicios/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/servicios/**", "/api/citas/disponibilidad").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/produccion/**",
+                        "/api/citas/pendientes-verificacion").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/citas/*/verificar").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/citas/*/cancelar").hasAnyRole("ADMIN", "PERSONAL")
+                .requestMatchers(HttpMethod.DELETE, "/api/personal/**").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .addFilterBefore(filtroJwt, UsernamePasswordAuthenticationFilter.class)
             .headers(headers -> headers

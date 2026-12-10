@@ -100,3 +100,42 @@ El servicio y el cliente de la cita no cambian.
   "estado": "CONFIRMADA"
 }
 ```
+
+## POST /api/citas/{id}/cancelar
+
+Solo `ADMIN` y `PERSONAL`. Cancela una cita programada sin borrarla: cambia su estado a
+`CANCELADA`, queda en el historial y libera el horario del estilista.
+
+- `200`: cita cancelada (`CitaRespuesta`).
+- `400`: `NOT_CANCELLABLE` (solo pendientes o confirmadas) o `APPOINTMENT_FINISHED` (la cita ya
+  terminó: hay que verificarla, no cancelarla).
+- `401`: sin sesión.
+- `403`: `FORBIDDEN`; `PERSONAL` solo puede cancelar las citas de su propia agenda.
+- `404`: la cita no existe.
+- `409`: `ALREADY_CANCELLED`.
+
+## GET /api/citas/pendientes-verificacion
+
+Solo `ADMIN`. Citas pendientes o confirmadas cuya hora de fin ya pasó y esperan verificación.
+
+- `200`: lista de `CitaRespuesta` de la más reciente a la más antigua.
+
+## POST /api/citas/{id}/verificar
+
+Solo `ADMIN`. Marca una cita vencida como realizada, no asistió o cancelada. Una cita
+`REALIZADA` se registra en el módulo de producción (una sola vez por cita).
+
+```json
+{ "accion": "REALIZADA" }
+```
+
+`accion` admite `REALIZADA`, `NO_ASISTIO` o `CANCELADA`.
+
+- `200`: cita con su nuevo estado (`COMPLETADA`, `NO_ASISTIO` o `CANCELADA`).
+- `400`: `APPOINTMENT_NOT_FINISHED` (aún no termina) o `ALREADY_VERIFIED`.
+- `401`: sin sesión.
+- `403`: sin rol `ADMIN`.
+- `404`: la cita no existe.
+
+`CitaRespuesta.estado` puede ser `PENDIENTE`, `CONFIRMADA`, `COMPLETADA`, `NO_ASISTIO` o
+`CANCELADA`.

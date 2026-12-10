@@ -108,7 +108,7 @@ class PruebasControladorEstilista {
     @Test
     void consultaImpactoDeEliminacionYResponde200() throws Exception {
         when(gestorEstilistas.obtenerImpactoEliminacion(5L)).thenReturn(
-                new ImpactoEliminacionEstilistaRespuesta(5L, "Marta", 2L, List.of("Corte")));
+                new ImpactoEliminacionEstilistaRespuesta(5L, "Marta", 2L, 5L, List.of("Corte")));
 
         mockMvc.perform(get("/api/personal/5/impacto-eliminacion"))
                 .andExpect(status().isOk())

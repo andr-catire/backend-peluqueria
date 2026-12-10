@@ -7,7 +7,6 @@ public record ServicioProduccionRespuesta(
         Long servicioId,
         String nombreServicio,
         long cantidadRealizada,
-        long citasRealizadas,
         BigDecimal totalGenerado,
         double porcentajeParticipacion) {
 }
