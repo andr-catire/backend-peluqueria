@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import peluqueria.clientes.Cliente;
 import peluqueria.clientes.RepositorioCliente;
 import peluqueria.excepcion.ExcepcionReglaNegocio;
+import peluqueria.horario.GestorHorario;
 import peluqueria.personal.Estilista;
 import peluqueria.personal.RepositorioEstilista;
 import peluqueria.produccion.GestorProduccion;
@@ -47,7 +48,8 @@ class PruebasVerificarCita {
                 mock(RepositorioServicio.class),
                 mock(RepositorioEstilista.class),
                 mock(RepositorioCliente.class),
-                gestorProduccion);
+                gestorProduccion,
+                mock(GestorHorario.class));
     }
 
     private static Cita citaConFecha(LocalDate fecha, LocalTime inicio, LocalTime fin, EstadoCita estado) {

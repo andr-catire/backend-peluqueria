@@ -272,6 +272,35 @@ class PruebasModificarCitaIntegration {
     }
 
     @Test
+    void permiteAlClienteMoverSuPropiaCita() throws Exception {
+        mockMvc.perform(put("/api/citas/{id}", cita.getId())
+                        .with(user("ana@test.com").roles("CLIENTE"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo(dia, LocalTime.of(14, 0), luis.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.horaInicio").value("14:00:00"))
+                .andExpect(jsonPath("$.clienteId").value(ana.getId()));
+    }
+
+    @Test
+    void rechazaAlClienteMoverUnaCitaAjena() throws Exception {
+        Cliente beto = new Cliente();
+        beto.setNombre("Beto Ruiz");
+        beto.setEmail("beto@test.com");
+        beto.setPassword("secreto");
+        beto.setCedula("V-87654321");
+        beto.setTelefono("0414-7654321");
+        repositorioCliente.save(beto);
+
+        mockMvc.perform(put("/api/citas/{id}", cita.getId())
+                        .with(user("beto@test.com").roles("CLIENTE"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo(dia, LocalTime.of(14, 0), luis.getId())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("FORBIDDEN"));
+    }
+
+    @Test
     void rechazaUnaFechaPasadaAntesDeTocarLaBase() throws Exception {
         mockMvc.perform(put("/api/citas/{id}", cita.getId())
                         .with(user(ADMIN).roles("ADMIN"))

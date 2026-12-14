@@ -20,6 +20,7 @@ import peluqueria.clientes.Cliente;
 import peluqueria.clientes.RepositorioCliente;
 import peluqueria.excepcion.ExcepcionRecursoNoEncontrado;
 import peluqueria.excepcion.ExcepcionReglaNegocio;
+import peluqueria.horario.GestorHorario;
 import peluqueria.personal.Estilista;
 import peluqueria.personal.RepositorioEstilista;
 import peluqueria.produccion.GestorProduccion;
@@ -46,7 +47,8 @@ class PruebasCancelarCita {
                 mock(RepositorioServicio.class),
                 mock(RepositorioEstilista.class),
                 mock(RepositorioCliente.class),
-                mock(GestorProduccion.class));
+                mock(GestorProduccion.class),
+                mock(GestorHorario.class));
     }
 
     private static Cita citaConEstado(EstadoCita estado) {

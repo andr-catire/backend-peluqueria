@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import peluqueria.excepcion.ExcepcionRecursoNoEncontrado;
 import peluqueria.excepcion.ExcepcionReglaNegocio;
+import peluqueria.horario.GestorHorario;
+import peluqueria.horario.PropiedadesHorario;
 import peluqueria.clientes.Cliente;
 import peluqueria.personal.Estilista;
 import peluqueria.produccion.GestorProduccion;
@@ -27,8 +29,6 @@ import peluqueria.personal.EstilistaResumenRespuesta;
 public class CitaService {
 
     private static final ZoneId ZONA_HORARIA = ZoneId.of("America/Caracas");
-    private static final LocalTime APERTURA = LocalTime.of(9, 0);
-    private static final LocalTime CIERRE = LocalTime.of(18, 0);
     private static final int INTERVALO_MINUTOS = 30;
 
     private final RepositorioCita repositorioCita;
@@ -37,6 +37,7 @@ public class CitaService {
     private final RepositorioEstilista repositorioEstilista;
     private final RepositorioCliente repositorioCliente;
     private final GestorProduccion gestorProduccion;
+    private final GestorHorario gestorHorario;
 
     public CitaService(
             RepositorioCita repositorioCita,
@@ -44,13 +45,15 @@ public class CitaService {
             RepositorioServicio repositorioServicio,
             RepositorioEstilista repositorioEstilista,
             RepositorioCliente repositorioCliente,
-            GestorProduccion gestorProduccion) {
+            GestorProduccion gestorProduccion,
+            GestorHorario gestorHorario) {
         this.repositorioCita = repositorioCita;
         this.repositorioAgenda = repositorioAgenda;
         this.repositorioServicio = repositorioServicio;
         this.repositorioEstilista = repositorioEstilista;
         this.repositorioCliente = repositorioCliente;
         this.gestorProduccion = gestorProduccion;
+        this.gestorHorario = gestorHorario;
     }
 
     /** Lista los estilistas activos que ofrecen un servicio activo específico. */
@@ -95,10 +98,11 @@ public class CitaService {
                 : List.of();
 
         List<String> disponibles = new ArrayList<>();
-        LocalTime actual = APERTURA;
+        PropiedadesHorario horario = gestorHorario.actual();
+        LocalTime actual = horario.apertura();
         LocalTime ahoraHora = LocalTime.now();
 
-        while (!actual.plusMinutes(duracion).isAfter(CIERRE)) {
+        while (!actual.plusMinutes(duracion).isAfter(horario.cierre())) {
             LocalTime fin = actual.plusMinutes(duracion);
 
             // Si es hoy, no permitir horas que ya pasaron
@@ -150,8 +154,11 @@ public class CitaService {
                 .orElseThrow(() -> new ExcepcionRecursoNoEncontrado("No se encontró el perfil de cliente."));
 
         LocalTime fin = inicio.plusMinutes(servicio.getDuracionMinutos());
-        if (inicio.isBefore(APERTURA) || fin.isAfter(CIERRE)) {
-            throw ExcepcionReglaNegocio.invalida("OUT_OF_HOURS", "El servicio excede el horario de atención (09:00 a 18:00).");
+        PropiedadesHorario horario = gestorHorario.actual();
+        if (inicio.isBefore(horario.apertura()) || fin.isAfter(horario.cierre())) {
+            throw ExcepcionReglaNegocio.invalida("OUT_OF_HOURS",
+                    "El servicio excede el horario de atención (" + horario.apertura()
+                            + " a " + horario.cierre() + ").");
         }
 
         // Validar que el estilista existe, está activo y ofrece el servicio
@@ -212,6 +219,11 @@ public class CitaService {
                         "Solo puedes reasignar la cita a tu propia agenda.", HttpStatus.FORBIDDEN);
             }
         }
+        // El cliente solo reprograma sus propias citas; nunca las de otra persona.
+        if (rol == Rol.CLIENTE && !cita.getCliente().getId().equals(usuarioId)) {
+            throw new ExcepcionReglaNegocio("FORBIDDEN",
+                    "Solo puedes modificar tus propias citas.", HttpStatus.FORBIDDEN);
+        }
 
         LocalDate fecha = solicitud.fecha();
         LocalTime inicio = solicitud.horaInicio();
@@ -239,9 +251,11 @@ public class CitaService {
         }
 
         LocalTime fin = inicio.plusMinutes(servicio.getDuracionMinutos());
-        if (inicio.isBefore(APERTURA) || fin.isAfter(CIERRE)) {
+        PropiedadesHorario horario = gestorHorario.actual();
+        if (inicio.isBefore(horario.apertura()) || fin.isAfter(horario.cierre())) {
             throw ExcepcionReglaNegocio.invalida("OUT_OF_HOURS",
-                    "El servicio excede el horario de atención (09:00 a 18:00).");
+                    "El servicio excede el horario de atención (" + horario.apertura()
+                            + " a " + horario.cierre() + ").");
         }
 
         // El estilista nuevo también tiene que existir, estar activo y ofrecer el servicio de la cita.

@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import peluqueria.clientes.Cliente;
 import peluqueria.clientes.RepositorioCliente;
+import peluqueria.horario.GestorHorario;
 import peluqueria.personal.Estilista;
 import peluqueria.personal.RepositorioEstilista;
 import peluqueria.produccion.GestorProduccion;
@@ -42,7 +43,8 @@ class PruebasCitasDelDia {
                 mock(RepositorioServicio.class),
                 mock(RepositorioEstilista.class),
                 mock(RepositorioCliente.class),
-                mock(GestorProduccion.class));
+                mock(GestorProduccion.class),
+                mock(GestorHorario.class));
 
         luis = new Estilista();
         luis.setId(2L);

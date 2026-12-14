@@ -98,9 +98,9 @@ public class ControladorCita {
         return citaService.obtenerAgendaSemanal(fechaInicio, fechaFin, estilistaId);
     }
 
-    /** Reprograma una cita existente: cambia fecha, hora y estilista. Solo ADMIN y PERSONAL. */
+    /** Reprograma una cita: el ADMIN y el PERSONAL mueven cualquiera; el CLIENTE, las suyas. */
     @PutMapping("/citas/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PERSONAL')")
+    @PreAuthorize("hasAnyRole('CLIENTE', 'ADMIN', 'PERSONAL')")
     public CitaRespuesta modificar(@PathVariable Long id, @Valid @RequestBody SolicitudModificarCita solicitud) {
         Usuario usuario = usuarioActual.usuario();
         return citaService.modificar(id, solicitud, usuario.getId(), usuario.getRol());

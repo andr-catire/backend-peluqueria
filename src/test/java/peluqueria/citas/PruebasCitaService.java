@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,6 +22,8 @@ import org.springframework.http.HttpStatus;
 import peluqueria.clientes.Cliente;
 import peluqueria.clientes.RepositorioCliente;
 import peluqueria.excepcion.ExcepcionReglaNegocio;
+import peluqueria.horario.GestorHorario;
+import peluqueria.horario.PropiedadesHorario;
 import peluqueria.produccion.GestorProduccion;
 import peluqueria.personal.Estilista;
 import peluqueria.personal.RepositorioEstilista;
@@ -48,13 +51,17 @@ class PruebasCitaService {
         repositorioCita = mock(RepositorioCita.class);
         repositorioAgenda = mock(RepositorioAgenda.class);
         repositorioEstilista = mock(RepositorioEstilista.class);
+        GestorHorario gestorHorario = mock(GestorHorario.class);
+        when(gestorHorario.actual()).thenReturn(new PropiedadesHorario(
+                ZoneId.of("America/Caracas"), LocalTime.of(8, 0), LocalTime.of(18, 0), 0));
         servicio = new CitaService(
                 repositorioCita,
                 repositorioAgenda,
                 mock(RepositorioServicio.class),
                 repositorioEstilista,
                 mock(RepositorioCliente.class),
-                mock(GestorProduccion.class));
+                mock(GestorProduccion.class),
+                gestorHorario);
 
         servicioCatalogo = new Servicio();
         servicioCatalogo.setId(1L);
@@ -72,10 +79,12 @@ class PruebasCitaService {
         estilista.setNombre("Luis Gómez");
         estilista.setActivo(true);
 
+        diaHabil = proximoDiaHabil();
+
         agenda = new Agenda();
         agenda.setId(10L);
         agenda.setEstilista(estilista);
-        agenda.setFecha(LocalDate.now().plusDays(1));
+        agenda.setFecha(diaHabil);
 
         cita = new Cita();
         cita.setId(99L);
@@ -86,8 +95,6 @@ class PruebasCitaService {
         cita.setHoraFin(LocalTime.of(10, 30));
         cita.setCosto(new BigDecimal("10.00"));
         cita.setEstado(EstadoCita.CONFIRMADA);
-
-        diaHabil = proximoDiaHabil();
     }
 
     private static LocalDate proximoDiaHabil() {
