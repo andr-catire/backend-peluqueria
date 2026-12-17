@@ -1,5 +1,7 @@
 package peluqueria.servicios;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -8,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -126,10 +129,32 @@ class PruebasServicioConsultaIntegration {
         corte.setTieneImagen(true);
         repositorioServicio.save(corte);
 
-        mockMvc.perform(get("/api/servicios/{id}/imagen", corte.getId()))
+        String etag = mockMvc.perform(get("/api/servicios/{id}/imagen", corte.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.IMAGE_PNG))
-                .andExpect(content().bytes(bytes));
+                .andExpect(content().bytes(bytes))
+                .andExpect(header().string("Cache-Control", containsString("no-cache")))
+                .andExpect(header().exists("ETag"))
+                .andReturn()
+                .getResponse()
+                .getHeader("ETag");
+
+        // El navegador revalida la imagen y recibe 304 mientras no cambie el contenido.
+        mockMvc.perform(get("/api/servicios/{id}/imagen", corte.getId())
+                        .header("If-None-Match", etag))
+                .andExpect(status().isNotModified())
+                .andExpect(header().string("ETag", etag));
+
+        // Si la imagen cambia, el ETag cambia y la respuesta vuelve a ser 200 con el contenido nuevo.
+        byte[] nuevosBytes = "imagen-actualizada".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        imagen.setDatos(nuevosBytes);
+        repositorioImagen.save(imagen);
+
+        mockMvc.perform(get("/api/servicios/{id}/imagen", corte.getId())
+                        .header("If-None-Match", etag))
+                .andExpect(status().isOk())
+                .andExpect(header().string("ETag", not(etag)))
+                .andExpect(content().bytes(nuevosBytes));
     }
 
     @Test

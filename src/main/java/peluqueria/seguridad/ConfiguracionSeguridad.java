@@ -2,6 +2,7 @@ package peluqueria.seguridad;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -113,7 +114,16 @@ public class ConfiguracionSeguridad {
     @Bean
     public CorsConfigurationSource corsConfigurationSource(@Value("${app.frontend-url}") String frontendUrl) {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of(frontendUrl));
+        List<String> origenes = new ArrayList<>();
+        for (String origen : Arrays.asList(frontendUrl.split(","))) {
+            String limpio = origen.trim();
+            if (!limpio.isEmpty()) {
+                origenes.add(limpio);
+            }
+        }
+        origenes.add("http://localhost:5173");
+        origenes.add("http://127.0.0.1:5173");
+        config.setAllowedOrigins(origenes.stream().distinct().toList());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         config.setMaxAge(Duration.ofHours(1));
